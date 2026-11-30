@@ -126,6 +126,20 @@ func TestPWAEnrollmentAndMessageIsolation(t *testing.T) {
 	if rec.Code != 200 || strings.Contains(rec.Body.String(), "482931") {
 		t.Fatalf("clear inbox: %d %s", rec.Code, rec.Body.String())
 	}
+	// The existing channel endpoint must route to a PWA without a native tunnel.
+	channel := &repository.MessageChannel{ID: "pwa-test", IdentityID: identity.ID, Name: "PWA Test", DeviceIDs: []string{device.ID}}
+	if err := router.db.CreateMessageChannel(channel); err != nil {
+		t.Fatal(err)
+	}
+	pushRec := httptest.NewRecorder()
+	public.ServeHTTP(pushRec, httptest.NewRequest("GET", "https://relay.example/api/v1/push/pwa-test?message=channel-message", nil))
+	if pushRec.Code != 200 {
+		t.Fatalf("channel push: %d %s", pushRec.Code, pushRec.Body.String())
+	}
+	rec = call("GET", "/api/v1/pwa/messages", nil, cookie)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "channel-message") {
+		t.Fatalf("channel history: %d %s", rec.Code, rec.Body.String())
+	}
 	var count int
 	if err := router.db.QueryRow("SELECT COUNT(*) FROM messages WHERE id=?", own.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("clear deleted server message: %d %v", count, err)
@@ -146,5 +160,29 @@ func TestPWAEndpointAllowlist(t *testing.T) {
 	}
 	if _, err := pwaEndpoint("https://fcm.googleapis.com/send/test"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPWARequiresTLSAndPersistsVAPID(t *testing.T) {
+	router, cleanup := setupTestRouter(t)
+	defer cleanup()
+	public := NewPublicPushHandler(router.sessions, router.db)
+	first, err := NewPWAHandler(router.db, public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewPWAHandler(router.db, public)
+	if err != nil || first.publicKey() != second.publicKey() {
+		t.Fatalf("VAPID key did not persist: %v", err)
+	}
+	plain := httptest.NewRecorder()
+	second.ServeHTTP(plain, httptest.NewRequest("GET", "/pwa/", nil))
+	if plain.Code != 426 {
+		t.Fatalf("plaintext PWA: %d", plain.Code)
+	}
+	secure := httptest.NewRecorder()
+	second.ServeHTTP(secure, httptest.NewRequest("GET", "https://relay.example/pwa/", nil))
+	if secure.Code != 200 || !strings.Contains(secure.Body.String(), "manifest.webmanifest") {
+		t.Fatalf("PWA entry: %d %s", secure.Code, secure.Body.String())
 	}
 }

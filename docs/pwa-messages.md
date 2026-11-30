@@ -14,3 +14,5 @@ PWA 只申请消息能力，不具有代理、出口或管理权限。使用独�
 一期暂不包含附件、文件、RDP、SSH、P2P、真正的后台传输。PWA 消息沿用现有 Server 可见的消息存储语义，不是端到端加密。
 
 验收：未审批、撤销、跨身份、非目标设备消息隔离；现有渠道与 Agent 投递兼容；真实 iOS/Android Web Push；重启后 VAPID 保持不变；离线重新打开后查看历史。配置开关需重启。
+
+从源码直接构建时，应先在 server/web/frontend 执行 npm install 与 npm run build，以更新管理后台中的 PWA 审批卡片；正常 Server 打包流程应包含前端构建。关闭配置开关需要重启 Server。推送状态 queued 代表浏览器推送服务接收，不代表已送达。

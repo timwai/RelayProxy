@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {allCapabilities,visibleCapabilityGroups,toggleDeviceCapability} from './capability-ui.js';
 
 test('device capabilities are grouped into network and remote desktop permissions',()=>{
- assert.deepEqual(visibleCapabilityGroups().map(g=>g.title),['网络代理','远程桌面','文件共享']);
- assert.equal(allCapabilities.length,7);
+ assert.deepEqual(visibleCapabilityGroups().map(g=>g.title),['网络代理','远程桌面','文件共享','PWA 消息']);
+ assert.equal(allCapabilities.length,8);
  assert.deepEqual(visibleCapabilityGroups(['proxy.client','rdp.host']).map(g=>g.items.map(i=>i.id)),
    [['proxy.client'],['rdp.host']]);
  assert.deepEqual(visibleCapabilityGroups([]),[]);

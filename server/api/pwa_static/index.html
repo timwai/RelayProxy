@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151922" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>RelayProxy · 消息</title>
+  <link rel="manifest" href="/pwa/manifest.webmanifest">
+  <link rel="icon" href="/pwa/icon.svg">
+  <link rel="apple-touch-icon" href="/pwa/icon-192.png">
+  <link rel="stylesheet" href="/pwa/style.css">
+  <script defer src="/pwa/app.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="brand"><img src="/pwa/icon.svg" alt="" width="28" height="28"><span>RelayProxy</span><span id="status" role="status" data-state="idle">连接中</span></header>
+  <main id="enroll" class="enroll">
+    <div class="enroll-card"><img src="/pwa/icon-192.png" alt="" width="64" height="64"><h1>连接设备</h1><p>使用身份 ID 接入 RelayProxy 消息中心。</p>
+      <form id="enroll-form"><label class="field">身份 ID<input id="identity" required minlength="16" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="16 位身份 ID"></label><label class="field">设备名称<input id="name" required maxlength="100" value="我的 PWA"></label><button class="primary" type="submit">申请授权 / 重新连接</button></form>
+      <p class="hint">首次申请后，请在 Server 管理后台批准 PWA 消息权限。</p>
+      <button id="reset" class="text-button danger" type="button" hidden>清除本地设备身份</button>
+    </div>
+  </main>
+  <main id="inbox" class="workspace" hidden>
+    <section class="list-pane" aria-label="消息列表">
+      <div class="list-head"><div class="heading"><h1>消息</h1><div class="heading-actions"><button id="select-mode" class="icon-button" aria-label="多选消息" title="多选消息"><span data-icon="checklist"></span></button><button id="compose" class="icon-button accent" aria-label="新建消息" title="新建消息"><span data-icon="edit"></span></button></div></div>
+        <label class="search"><span data-icon="search"></span><input type="search" id="query" aria-label="搜索消息" placeholder="搜索标题、来源或正文" autocomplete="off"></label>
+        <div class="filters" role="group" aria-label="消息筛选"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="unread" aria-pressed="false">未读 <span id="unread-filter"></span></button><button data-filter="code" aria-pressed="false">验证码</button><button data-filter="important" aria-pressed="false">重要</button></div>
+        <div id="selection-bar" class="selection-bar" hidden><button id="select-all" class="text-button">全选当前</button><span id="selected-count">0 项</span><button id="batch-read" class="text-button">已读</button><button id="batch-delete" class="text-button danger">删除</button><button id="cancel-select" class="text-button">取消</button></div>
+      </div>
+      <div id="pull" class="pull" hidden role="status">下拉刷新</div>
+      <div id="messages" class="messages" aria-label="消息"></div>
+    </section>
+    <aside class="detail-pane" id="desktop-detail" aria-label="消息详情"><div class="empty"><span data-icon="inbox"></span><p>选择一条消息查看详情</p></div></aside>
+  </main>
+  <main id="settings" class="settings" hidden>
+    <h1>设置</h1>
+    <div class="device-card"><span class="message-icon code" data-icon="phone"></span><div><strong id="device-name"></strong><p id="device-identity"></p></div><span class="connected">已授权</span></div>
+    <h2 class="section-label">消息通知</h2>
+    <div class="setting-group">
+      <label class="setting-row"><span data-icon="bell"></span><span class="setting-text">系统推送<small id="push-status">正在检查</small></span><input id="push" class="switch" type="checkbox" role="switch" disabled></label>
+      <label class="setting-row"><span data-icon="eye"></span><span class="setting-text">显示通知内容<small>包括正文及其中的验证码</small></span><input id="push-preview" class="switch" type="checkbox" role="switch" checked></label>
+    </div>
+    <h2 class="section-label">消息管理</h2>
+    <div class="setting-group"><button id="refresh" class="setting-row"><span data-icon="refresh"></span><span class="setting-text">刷新消息</span><span data-icon="arrow"></span></button><button id="mark-all" class="setting-row"><span data-icon="checklist"></span><span class="setting-text">全部标为已读</span><span data-icon="arrow"></span></button><button id="clear" class="setting-row danger"><span data-icon="trash"></span><span class="setting-text">清除消息记录</span><span data-icon="arrow"></span></button></div>
+    <h2 class="section-label">关于设备</h2>
+    <div class="setting-group"><div class="setting-row"><span class="setting-text">连接类型</span><small>PWA</small></div><button id="logout" class="setting-row danger"><span data-icon="logout"></span><span class="setting-text">退出当前设备</span><span data-icon="arrow"></span></button></div>
+  </main>
+  <nav id="nav" class="nav" aria-label="主导航" hidden><button id="nav-inbox" aria-current="page"><span class="nav-icon" data-icon="inbox"></span><span id="nav-count" class="badge" hidden></span>消息</button><button id="nav-settings"><span class="nav-icon" data-icon="settings"></span>设置</button></nav>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+</div>
+<dialog id="compose-dialog" class="sheet"><div class="sheet-handle"></div><div class="sheet-head"><h2>新建消息</h2><button class="close" data-close="compose-dialog" aria-label="关闭" data-icon="close"></button></div><form id="send"><label class="field">发送至<select id="target" required></select></label><label class="field">标题<input id="title" maxlength="200" placeholder="选填"></label><label class="field">消息内容<textarea id="content" required maxlength="12000" placeholder="输入消息…"></textarea></label><p id="send-error" class="error" role="status" hidden></p><button id="send-button" class="primary" type="submit">发送消息</button></form></dialog>
+<dialog id="detail-dialog" class="sheet"><div class="sheet-handle"></div><div class="sheet-head"><h2>消息详情</h2><button class="close" data-close="detail-dialog" aria-label="关闭" data-icon="close"></button></div><div id="mobile-detail"></div></dialog>
+<dialog id="confirm-dialog" class="sheet confirm"><div class="sheet-handle"></div><div class="sheet-head"><h2 id="confirm-title">确认操作</h2><button class="close" data-close="confirm-dialog" aria-label="取消" data-icon="close"></button></div><p id="confirm-copy"></p><div class="confirm-actions"><button class="secondary" data-close="confirm-dialog">取消</button><button id="confirm-button" class="primary destructive">确认</button></div></dialog>
+</body>
+</html>

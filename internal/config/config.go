@@ -107,6 +107,10 @@ type ServerConfig struct {
 		Access AccessConfig `yaml:"access"`
 	} `yaml:"exit"`
 
+	PWA struct {
+		Enabled bool `yaml:"enabled"`
+	} `yaml:"pwa,omitempty"`
+
 	BrowserSync struct {
 		Enabled      bool     `yaml:"enabled"`
 		ExtensionIDs []string `yaml:"extension_ids"`

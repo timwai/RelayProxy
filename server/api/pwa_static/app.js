@@ -26,7 +26,7 @@ async function login(){
   ready=result.state==='approved';
   $('enroll').hidden=ready;$('inbox').hidden=!ready;
   status(ready?'已连接':result.state==='pending'?'待审批':'未授权');
-  if(ready){notice('');await refresh();await loadDevices();syncPush().catch(()=>notice('通知设置同步失败，请重新开启通知。'));}
+  if(ready){notice('');syncPush().catch(()=>notice('通知设置同步失败，请重新开启通知。'));await refresh();await loadDevices();}
   else notice('请在 Server 管理后台检查设备审批状态。');
  }catch(e){ready=false;$('enroll').hidden=false;$('inbox').hidden=true;status('未连接');notice(e.message);}
  finally{pending=false;}

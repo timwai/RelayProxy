@@ -11,7 +11,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"unicode/utf8"
 
 	"relayproxy/server/repository"
 )
@@ -36,13 +35,21 @@ func pwaNotificationPayload(message *repository.MessageRecord) []byte {
 	}
 	// JSON escaping can expand text. Truncate only at a rune boundary and
 	// measure the actual encoded JSON rather than assuming character sizes.
-	for len(m.Body) > 0 {
-		_, size := utf8.DecodeLastRuneInString(m.Body)
-		m.Body = m.Body[:len(m.Body)-size]
-		data, _ = json.Marshal(pwaNotification{ID: m.ID, Title: m.Title, Body: m.Body + "…"})
-		if len(data) <= pwaMaxPlaintext {
-			return data
+	runes := []rune(m.Body)
+	low, high := 0, len(runes)
+	var best []byte
+	for low <= high {
+		mid := low + (high-low)/2
+		candidate, _ := json.Marshal(pwaNotification{ID: m.ID, Title: m.Title, Body: string(runes[:mid]) + "…"})
+		if len(candidate) <= pwaMaxPlaintext {
+			best = candidate
+			low = mid + 1
+		} else {
+			high = mid - 1
 		}
+	}
+	if best != nil {
+		return best
 	}
 	data, _ = json.Marshal(pwaNotification{ID: m.ID, Title: "RelayProxy", Body: "收到一条新消息，打开应用查看。"})
 	return data

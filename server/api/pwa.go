@@ -304,6 +304,7 @@ func (h *PWAHandler) messages(w http.ResponseWriter, r *http.Request, s pwaSessi
 	}
 	writeJSON(w, 200, list)
 }
+
 // Message state is per-device. Never delete a shared Server message.
 func (h *PWAHandler) markRead(w http.ResponseWriter, r *http.Request, s pwaSession) {
 	var b struct{ ID string }

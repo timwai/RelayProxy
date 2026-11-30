@@ -21,6 +21,7 @@ var pwaPushHTTP = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transp
 
 func (h *PWAHandler) initPush() error {
 	for _, q := range []string{
+		"CREATE TABLE IF NOT EXISTS pwa_message_state (device_id TEXT NOT NULL, message_id TEXT NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(device_id,message_id), FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE, FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE)",
 		"CREATE TABLE IF NOT EXISTS pwa_vapid (id INTEGER PRIMARY KEY CHECK(id=1), private_key BLOB NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS pwa_subscriptions (device_id TEXT PRIMARY KEY, identity_id TEXT NOT NULL, fingerprint TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE, FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE)",
 	} {

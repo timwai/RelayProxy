@@ -62,7 +62,7 @@ func NewPWAHandler(db *repository.DB, push *PublicPushHandler) (*PWAHandler, err
 			name = "index.html"
 		}
 		switch name {
-		case "index.html", "app.js", "style.css", "manifest.webmanifest", "sw.js", "icon.svg":
+		case "index.html", "app.js", "style.css", "manifest.webmanifest", "sw.js", "icon.svg", "icon-192.png", "icon-512.png":
 		default:
 			http.NotFound(w, r)
 			return
@@ -72,7 +72,7 @@ func NewPWAHandler(db *repository.DB, push *PublicPushHandler) (*PWAHandler, err
 			http.NotFound(w, r)
 			return
 		}
-		types := map[string]string{"index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript; charset=utf-8", "icon.svg": "image/svg+xml"}
+		types := map[string]string{"index.html": "text/html; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "style.css": "text/css; charset=utf-8", "manifest.webmanifest": "application/manifest+json", "sw.js": "text/javascript; charset=utf-8", "icon.svg": "image/svg+xml", "icon-192.png": "image/png", "icon-512.png": "image/png"}
 		w.Header().Set("Content-Type", types[name])
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Write(data)
@@ -80,6 +80,8 @@ func NewPWAHandler(db *repository.DB, push *PublicPushHandler) (*PWAHandler, err
 	h.mux.HandleFunc("POST /api/v1/pwa/challenge", h.challenge)
 	h.mux.HandleFunc("POST /api/v1/pwa/session", h.login)
 	h.mux.HandleFunc("GET /api/v1/pwa/messages", h.authorize(h.messages))
+	h.mux.HandleFunc("POST /api/v1/pwa/messages/read", h.authorize(h.markRead))
+	h.mux.HandleFunc("DELETE /api/v1/pwa/messages", h.authorize(h.clearMessages))
 	h.mux.HandleFunc("GET /api/v1/pwa/devices", h.authorize(h.devices))
 	h.mux.HandleFunc("POST /api/v1/pwa/messages", h.authorize(h.send))
 	h.mux.HandleFunc("GET /api/v1/pwa/push/key", h.authorize(h.pushKey))
@@ -268,8 +270,10 @@ func (h *PWAHandler) authorize(next func(http.ResponseWriter, *http.Request, pwa
 }
 func (h *PWAHandler) messages(w http.ResponseWriter, r *http.Request, s pwaSession) {
 	// Every row is bound to this exact device, never merely the identity.
-	rows, err := h.db.QueryContext(r.Context(), `SELECT m.id,m.title,m.content,COALESCE(m.source,''),COALESCE(m.message_type,''),COALESCE(m.verification_code,''),m.created_at
- FROM messages m JOIN message_deliveries md ON md.message_id=m.id WHERE md.device_id=? AND m.identity_id=? ORDER BY m.created_at DESC,m.id DESC LIMIT 500`, s.device, s.identity)
+	rows, err := h.db.QueryContext(r.Context(), `SELECT m.id,m.title,m.content,COALESCE(m.source,''),COALESCE(m.message_type,''),COALESCE(m.verification_code,''),m.created_at,COALESCE(st.is_read,0)
+ FROM messages m JOIN message_deliveries md ON md.message_id=m.id
+ LEFT JOIN pwa_message_state st ON st.device_id=md.device_id AND st.message_id=m.id
+ WHERE md.device_id=? AND m.identity_id=? AND COALESCE(st.hidden,0)=0 ORDER BY m.created_at DESC,m.id DESC LIMIT 500`, s.device, s.identity)
 	if err != nil {
 		writeError(w, 500, "message history unavailable")
 		return
@@ -283,11 +287,12 @@ func (h *PWAHandler) messages(w http.ResponseWriter, r *http.Request, s pwaSessi
 		MessageType      string    `json:"messageType"`
 		VerificationCode string    `json:"verificationCode"`
 		CreatedAt        time.Time `json:"createdAt"`
+		Read             bool      `json:"read"`
 	}
 	list := make([]item, 0)
 	for rows.Next() {
 		var m item
-		if rows.Scan(&m.ID, &m.Title, &m.Content, &m.Source, &m.MessageType, &m.VerificationCode, &m.CreatedAt) != nil {
+		if rows.Scan(&m.ID, &m.Title, &m.Content, &m.Source, &m.MessageType, &m.VerificationCode, &m.CreatedAt, &m.Read) != nil {
 			writeError(w, 500, "message history unavailable")
 			return
 		}
@@ -299,6 +304,40 @@ func (h *PWAHandler) messages(w http.ResponseWriter, r *http.Request, s pwaSessi
 	}
 	writeJSON(w, 200, list)
 }
+// Message state is per-device. Never delete a shared Server message.
+func (h *PWAHandler) markRead(w http.ResponseWriter, r *http.Request, s pwaSession) {
+	var b struct{ ID string }
+	if !pwaDecode(w, r, &b) {
+		return
+	}
+	result, err := h.db.ExecContext(r.Context(), `INSERT INTO pwa_message_state(device_id,message_id,is_read,hidden)
+ SELECT md.device_id,m.id,1,0 FROM messages m JOIN message_deliveries md ON md.message_id=m.id
+ WHERE md.device_id=? AND m.identity_id=? AND m.id=?
+ ON CONFLICT(device_id,message_id) DO UPDATE SET is_read=1`, s.device, s.identity, b.ID)
+	if err != nil {
+		writeError(w, 500, "read state unavailable")
+		return
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n == 0 {
+		writeError(w, 404, "message not found")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+func (h *PWAHandler) clearMessages(w http.ResponseWriter, r *http.Request, s pwaSession) {
+	_, err := h.db.ExecContext(r.Context(), `INSERT INTO pwa_message_state(device_id,message_id,is_read,hidden)
+ SELECT md.device_id,m.id,1,1 FROM messages m JOIN message_deliveries md ON md.message_id=m.id
+ WHERE md.device_id=? AND m.identity_id=?
+ ON CONFLICT(device_id,message_id) DO UPDATE SET is_read=1,hidden=1`, s.device, s.identity)
+	if err != nil {
+		writeError(w, 500, "clear failed")
+		return
+	}
+	w.WriteHeader(204)
+}
+
 func (h *PWAHandler) devices(w http.ResponseWriter, r *http.Request, s pwaSession) {
 	targets, err := h.db.ResolveMessageTargetsForIdentity(s.identity, true, nil)
 	if err != nil {

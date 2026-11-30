@@ -33,18 +33,20 @@ async function login(){
 }
 function card(m){
  const el=document.createElement('article'),h=document.createElement('h3'),meta=document.createElement('small'),p=document.createElement('p');
- h.textContent=m.title;meta.textContent=[m.source,new Date(m.createdAt).toLocaleString()].filter(Boolean).join(' · ');p.textContent=m.content;el.append(h,meta,p);
+ h.textContent=(m.read?'':'● ')+m.title;meta.textContent=[m.source,new Date(m.createdAt).toLocaleString()].filter(Boolean).join(' · ');p.textContent=m.content;el.append(h,meta,p);
  if(m.verificationCode){const b=document.createElement('button');b.textContent='复制验证码 '+m.verificationCode;b.onclick=async()=>{try{await navigator.clipboard.writeText(m.verificationCode);notice('已复制验证码');}catch{notice('复制失败，请手动复制');}};el.append(b);}
+ if(!m.read){const b=document.createElement('button');b.textContent='标为已读';b.onclick=async()=>{try{await api('messages/read','POST',{id:m.id});await refresh();}catch(e){notice(e.message);}};el.append(b);}
  return el;
 }
 async function refresh(){
  if(!ready)return;
- try{const data=await api('messages');const box=$('messages');box.replaceChildren(...data.map(card));if(!data.length)box.textContent='暂无消息';}
+ try{const data=await api('messages');const box=$('messages');const unread=data.filter(m=>!m.read).length;$('inbox-title').textContent=unread?'消息 · '+unread+' 未读':'消息';box.replaceChildren(...data.map(card));if(!data.length)box.textContent='暂无消息';}
  catch(e){if(e.status===401||e.status===403){ready=false;$('messages').replaceChildren();$('inbox').hidden=true;$('enroll').hidden=false;status('未连接');}notice(e.message);}
 }
 async function loadDevices(){const ds=await api('devices');const old=$('target').value;$('target').replaceChildren(...ds.map(d=>{const o=document.createElement('option');o.value=d.id;o.textContent=d.name;return o;}));if(ds.some(d=>d.id===old))$('target').value=old;}
 $('enroll-form').onsubmit=async e=>{e.preventDefault();try{const identity=$('identity').value.trim().toLowerCase(),name=$('name').value.trim();if(profile&&profile.identity!==identity){notice('请先退出原设备，再切换身份。');return;}if(!profile)profile=await createProfile(identity,name);else profile.name=name;await stored(profile);await login();}catch(e){notice(e.message);}};
 $('refresh').onclick=()=>refresh();
+$('clear').onclick=async()=>{if(!confirm('清除当前设备的全部历史消息？不会影响其他设备。'))return;try{await api('messages','DELETE');await refresh();notice('已清除');}catch(e){notice(e.message);}};
 $('send').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const result=await api('messages','POST',{deviceID:$('target').value,title:$('title').value,content:$('content').value});$('content').value='';notice('已保存 · '+result.status);await refresh();}catch(e){notice(e.message);}finally{b.disabled=false;}};
 $('push').onclick=async()=>{try{if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Error('当前浏览器不支持通知；iOS 请先添加到主屏幕。');if(await Notification.requestPermission()!=='granted')throw Error('通知权限未授予');const reg=await navigator.serviceWorker.ready;const {publicKey}=await api('push/key');let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64(publicKey)});await api('push/subscription','POST',{endpoint:sub.endpoint});notice('已开启通知');$('push').textContent='通知已开启';}catch(e){notice(e.message);}};
 $('logout').onclick=async()=>{try{await api('logout','POST',{});if('serviceWorker'in navigator){const reg=await navigator.serviceWorker.getRegistration('/pwa/');const sub=await reg?.pushManager.getSubscription();if(sub)await sub.unsubscribe();}await stored(null,true);profile=null;ready=false;$('messages').replaceChildren();$('inbox').hidden=true;$('enroll').hidden=false;status('未连接');notice('已退出');}catch(e){notice(e.message);}};

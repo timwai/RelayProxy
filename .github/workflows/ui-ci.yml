@@ -98,6 +98,11 @@ jobs:
           node --check src/envelope.js
           node --check src/popup.js
           npm test
+      - name: Validate PWA message client
+        run: |
+          node --check server/api/pwa_static/app.js
+          node --check server/api/pwa_static/sw.js
+          node --test server/api/pwa_ui.test.cjs
       - name: Check real-device file sharing smoke harness syntax and offline fixture
         run: |
           python3 -m py_compile scripts/fileshare-real-device-smoke.py

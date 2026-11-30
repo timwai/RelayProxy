@@ -119,6 +119,16 @@ func TestPWAEnrollmentAndMessageIsolation(t *testing.T) {
 	if rec := call("POST", "/api/v1/pwa/messages/read", map[string]string{"id": own.ID}, cookie); rec.Code != 204 {
 		t.Fatalf("read own message: %d %s", rec.Code, rec.Body.String())
 	}
+	if rec := call("POST", "/api/v1/pwa/messages/manage", map[string]any{"action": "hide", "ids": []string{own.ID, unrelated.ID}}, cookie); rec.Code != 204 {
+		t.Fatalf("hide selected: %d %s", rec.Code, rec.Body.String())
+	}
+	var foreignState int
+	if err := router.db.QueryRow("SELECT COUNT(*) FROM pwa_message_state WHERE message_id=?", unrelated.ID).Scan(&foreignState); err != nil || foreignState != 0 {
+		t.Fatalf("bulk operation touched foreign message: %d %v", foreignState, err)
+	}
+	if rec := call("POST", "/api/v1/pwa/messages/manage", map[string]any{"action": "read", "all": true}, cookie); rec.Code != 204 {
+		t.Fatalf("mark all: %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := call("DELETE", "/api/v1/pwa/messages", nil, cookie); rec.Code != 204 {
 		t.Fatalf("clear: %d %s", rec.Code, rec.Body.String())
 	}

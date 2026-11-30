@@ -81,6 +81,7 @@ func NewPWAHandler(db *repository.DB, push *PublicPushHandler) (*PWAHandler, err
 	h.mux.HandleFunc("POST /api/v1/pwa/session", h.login)
 	h.mux.HandleFunc("GET /api/v1/pwa/messages", h.authorize(h.messages))
 	h.mux.HandleFunc("POST /api/v1/pwa/messages/read", h.authorize(h.markRead))
+	h.mux.HandleFunc("POST /api/v1/pwa/messages/manage", h.authorize(h.manageMessages))
 	h.mux.HandleFunc("DELETE /api/v1/pwa/messages", h.authorize(h.clearMessages))
 	h.mux.HandleFunc("GET /api/v1/pwa/devices", h.authorize(h.devices))
 	h.mux.HandleFunc("POST /api/v1/pwa/messages", h.authorize(h.send))
@@ -322,6 +323,42 @@ func (h *PWAHandler) markRead(w http.ResponseWriter, r *http.Request, s pwaSessi
 	n, err := result.RowsAffected()
 	if err != nil || n == 0 {
 		writeError(w, 404, "message not found")
+		return
+	}
+	w.WriteHeader(204)
+}
+
+// Bulk operations are atomic and scoped to the current authorized inbox.
+func (h *PWAHandler) manageMessages(w http.ResponseWriter, r *http.Request, s pwaSession) {
+	var b struct {
+		Action string
+		IDs    []string
+		All    bool
+	}
+	if !pwaDecode(w, r, &b) {
+		return
+	}
+	if (b.Action != "read" && b.Action != "hide") || len(b.IDs) > 500 || (b.All && len(b.IDs) != 0) || (!b.All && len(b.IDs) == 0) || (b.All && b.Action == "hide") {
+		writeError(w, 400, "invalid message operation")
+		return
+	}
+	hidden := b.Action == "hide"
+	query := `INSERT INTO pwa_message_state(device_id,message_id,is_read,hidden)
+ SELECT md.device_id,m.id,1,? FROM messages m JOIN message_deliveries md ON md.message_id=m.id
+ WHERE md.device_id=? AND m.identity_id=?`
+	args := []any{hidden, s.device, s.identity}
+	if !b.All {
+		ids, err := json.Marshal(b.IDs)
+		if err != nil {
+			writeError(w, 400, "invalid message IDs")
+			return
+		}
+		query += " AND m.id IN (SELECT value FROM json_each(?))"
+		args = append(args, string(ids))
+	}
+	query += " ON CONFLICT(device_id,message_id) DO UPDATE SET is_read=1,hidden=MAX(pwa_message_state.hidden,excluded.hidden)"
+	if _, err := h.db.ExecContext(r.Context(), query, args...); err != nil {
+		writeError(w, 500, "message operation failed")
 		return
 	}
 	w.WriteHeader(204)

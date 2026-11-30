@@ -126,8 +126,19 @@ func TestPWAEnrollmentAndMessageIsolation(t *testing.T) {
 	if err := router.db.QueryRow("SELECT COUNT(*) FROM pwa_message_state WHERE message_id=?", unrelated.ID).Scan(&foreignState); err != nil || foreignState != 0 {
 		t.Fatalf("bulk operation touched foreign message: %d %v", foreignState, err)
 	}
+	fresh := &repository.MessageRecord{IdentityID: identity.ID, Title: "fresh", Content: "unread"}
+	if err := router.db.CreateMessage(fresh, []*repository.Device{device}); err != nil {
+		t.Fatal(err)
+	}
 	if rec := call("POST", "/api/v1/pwa/messages/manage", map[string]any{"action": "read", "all": true}, cookie); rec.Code != 204 {
 		t.Fatalf("mark all: %d %s", rec.Code, rec.Body.String())
+	}
+	var isRead, hidden bool
+	if err := router.db.QueryRow("SELECT is_read,hidden FROM pwa_message_state WHERE device_id=? AND message_id=?", device.ID, fresh.ID).Scan(&isRead, &hidden); err != nil || !isRead || hidden {
+		t.Fatalf("mark all did not mark visible message read: %v %v %v", isRead, hidden, err)
+	}
+	if err := router.db.QueryRow("SELECT is_read,hidden FROM pwa_message_state WHERE device_id=? AND message_id=?", device.ID, own.ID).Scan(&isRead, &hidden); err != nil || !hidden {
+		t.Fatalf("mark all resurrected hidden message: %v %v", hidden, err)
 	}
 	if rec := call("DELETE", "/api/v1/pwa/messages", nil, cookie); rec.Code != 204 {
 		t.Fatalf("clear: %d %s", rec.Code, rec.Body.String())

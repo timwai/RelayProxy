@@ -12,6 +12,9 @@ export const capabilityGroups=[
  {id:'files',title:'文件共享',description:'访问远程共享与提供本地文件的能力分别审批',icon:'devices',items:[
   {id:'files.client',title:'文件访问端',description:'浏览和下载已授权设备共享的文件',icon:'devices'},
   {id:'files.host',title:'文件共享端',description:'允许向经设备级目录授权的访问端提供文件',icon:'shield'}
+ ]},
+ {id:'pwa',title:'PWA 消息',description:'允许已授权的网页应用收发消息',icon:'bell',items:[
+  {id:'pwa.messages',title:'消息客户端',description:'仅访问此设备的消息，不授予网络代理权限',icon:'bell'}
  ]}
 ];
 export const allCapabilities=capabilityGroups.flatMap(group=>group.items.map(item=>item.id));

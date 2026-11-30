@@ -352,6 +352,17 @@ func main() {
 			browserNetworkProxy.ServeHTTP(w, req)
 		}))
 
+	if cfg.PWA.Enabled {
+		if !cfg.IsTLSEnabled() {
+			log.Fatal("[PWA] requires TLS on the relay port")
+		}
+		pwaHandler, err := api.NewPWAHandler(db, publicPushHandler)
+		if err != nil {
+			log.Fatalf("[PWA] initialization failed: %v", err)
+		}
+		publicRelayHandler = api.WithPublicPWA(publicRelayHandler, pwaHandler)
+	}
+
 	// 5. Start Tunnel Gateway (QUIC + TLS; QUIC requires TLS)
 	quicAddr := cfg.Server.QUIC.Listen
 	if !cfg.IsTLSEnabled() {

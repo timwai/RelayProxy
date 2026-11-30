@@ -19,6 +19,7 @@ type PublicPushHandler struct {
 	sessions *session.Manager
 	db       *repository.DB
 	mux      *http.ServeMux
+	pwa      *PWAHandler
 }
 
 func NewPublicPushHandler(sessions *session.Manager, db *repository.DB) *PublicPushHandler {
@@ -177,6 +178,12 @@ func (h *PublicPushHandler) deliverMessage(message *repository.MessageRecord) {
 		i := i
 		go func() {
 			delivery := message.Deliveries[i]
+			if h.pwa != nil {
+				if handled, status := h.pwa.notify(message.IdentityID, delivery.DeviceID); handled {
+					results <- deliveryResult{index: i, status: status}
+					return
+				}
+			}
 			sess, online := h.sessions.Get(delivery.DeviceID)
 			if !online {
 				results <- deliveryResult{index: i, status: "offline", error: "device is offline"}

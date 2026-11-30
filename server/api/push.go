@@ -179,7 +179,7 @@ func (h *PublicPushHandler) deliverMessage(message *repository.MessageRecord) {
 		go func() {
 			delivery := message.Deliveries[i]
 			if h.pwa != nil {
-				if handled, status := h.pwa.notify(message.IdentityID, delivery.DeviceID); handled {
+				if handled, status := h.pwa.notify(message, delivery.DeviceID); handled {
 					results <- deliveryResult{index: i, status: status}
 					return
 				}

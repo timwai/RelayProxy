@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -15,6 +17,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"relayproxy/server/repository"
 )
 
 var pwaPushHTTP = &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{MaxIdleConns: 8, IdleConnTimeout: 30 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -24,6 +28,7 @@ func (h *PWAHandler) initPush() error {
 		"CREATE TABLE IF NOT EXISTS pwa_message_state (device_id TEXT NOT NULL, message_id TEXT NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(device_id,message_id), FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE, FOREIGN KEY(message_id) REFERENCES messages(id) ON DELETE CASCADE)",
 		"CREATE TABLE IF NOT EXISTS pwa_vapid (id INTEGER PRIMARY KEY CHECK(id=1), private_key BLOB NOT NULL)",
 		"CREATE TABLE IF NOT EXISTS pwa_subscriptions (device_id TEXT PRIMARY KEY, identity_id TEXT NOT NULL, fingerprint TEXT NOT NULL, endpoint TEXT NOT NULL UNIQUE, FOREIGN KEY(device_id) REFERENCES devices(id) ON DELETE CASCADE)",
+		"CREATE TABLE IF NOT EXISTS pwa_subscription_keys (device_id TEXT PRIMARY KEY, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth_secret TEXT NOT NULL, preview INTEGER NOT NULL DEFAULT 1, FOREIGN KEY(device_id) REFERENCES pwa_subscriptions(device_id) ON DELETE CASCADE)",
 	} {
 		if _, err := h.db.Exec(q); err != nil {
 			return err
@@ -78,7 +83,12 @@ func pwaEndpoint(raw string) (*url.URL, error) {
 	return nil, errors.New("unsupported push provider")
 }
 func (h *PWAHandler) subscribe(w http.ResponseWriter, r *http.Request, s pwaSession) {
-	var b struct{ Endpoint string }
+	var b struct {
+		Endpoint string
+		P256DH   string
+		Auth     string
+		Preview  *bool
+	}
 	if !pwaDecode(w, r, &b) {
 		return
 	}
@@ -86,8 +96,35 @@ func (h *PWAHandler) subscribe(w http.ResponseWriter, r *http.Request, s pwaSess
 		writeError(w, 400, "unsupported push endpoint")
 		return
 	}
-	_, err := h.db.Exec("INSERT INTO pwa_subscriptions(device_id,identity_id,fingerprint,endpoint) VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET identity_id=excluded.identity_id,fingerprint=excluded.fingerprint,endpoint=excluded.endpoint", s.device, s.identity, s.fingerprint, b.Endpoint)
+	hasKeys := b.P256DH != "" || b.Auth != ""
+	if hasKeys {
+		public, err := base64.RawURLEncoding.DecodeString(b.P256DH)
+		secret, secretErr := base64.RawURLEncoding.DecodeString(b.Auth)
+		if err != nil || secretErr != nil || len(public) != 65 || len(secret) != 16 {
+			writeError(w, 400, "invalid push keys")
+			return
+		}
+		if _, err := ecdh.P256().NewPublicKey(public); err != nil {
+			writeError(w, 400, "invalid push public key")
+			return
+		}
+	}
+	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
+		writeError(w, 500, "subscription unavailable")
+		return
+	}
+	defer tx.Rollback()
+	_, err = tx.Exec("INSERT INTO pwa_subscriptions(device_id,identity_id,fingerprint,endpoint) VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET identity_id=excluded.identity_id,fingerprint=excluded.fingerprint,endpoint=excluded.endpoint", s.device, s.identity, s.fingerprint, b.Endpoint)
+	if err == nil && hasKeys {
+		preview := b.Preview == nil || *b.Preview
+		_, err = tx.Exec("INSERT INTO pwa_subscription_keys(device_id,endpoint,p256dh,auth_secret,preview) VALUES(?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth_secret=excluded.auth_secret,preview=excluded.preview", s.device, b.Endpoint, b.P256DH, b.Auth, preview)
+	} else if err == nil {
+		// Older clients can still receive generic notifications. Never reuse
+		// encryption keys for an endpoint that has changed.
+		_, err = tx.Exec("DELETE FROM pwa_subscription_keys WHERE device_id=? AND endpoint<>?", s.device, b.Endpoint)
+	}
+	if err != nil || tx.Commit() != nil {
 		writeError(w, 409, "subscription unavailable")
 		return
 	}
@@ -100,7 +137,8 @@ func (h *PWAHandler) unsubscribe(w http.ResponseWriter, r *http.Request, s pwaSe
 	}
 	w.WriteHeader(204)
 }
-func (h *PWAHandler) notify(identity, device string) (bool, string) {
+func (h *PWAHandler) notify(message *repository.MessageRecord, device string) (bool, string) {
+	identity := message.IdentityID
 	var platform, fp string
 	if h.db.QueryRow("SELECT platform,public_key_fingerprint FROM devices WHERE id=? AND identity_id=?", device, identity).Scan(&platform, &fp) != nil || platform != "pwa" {
 		return false, ""
@@ -109,8 +147,11 @@ func (h *PWAHandler) notify(identity, device string) (bool, string) {
 	if !h.allowed(s) {
 		return true, "offline"
 	}
-	var endpoint string
-	if h.db.QueryRow("SELECT endpoint FROM pwa_subscriptions WHERE device_id=? AND identity_id=? AND fingerprint=?", device, identity, fp).Scan(&endpoint) != nil {
+	var endpoint, public, auth string
+	var preview bool
+	if h.db.QueryRow(`SELECT sub.endpoint,COALESCE(k.p256dh,''),COALESCE(k.auth_secret,''),COALESCE(k.preview,0)
+ FROM pwa_subscriptions sub LEFT JOIN pwa_subscription_keys k ON k.device_id=sub.device_id AND k.endpoint=sub.endpoint
+ WHERE sub.device_id=? AND sub.identity_id=? AND sub.fingerprint=?`, device, identity, fp).Scan(&endpoint, &public, &auth, &preview) != nil {
 		return true, "offline"
 	}
 	u, err := pwaEndpoint(endpoint)
@@ -123,8 +164,14 @@ func (h *PWAHandler) notify(identity, device string) (bool, string) {
 	default:
 		return true, "offline"
 	}
-	// An empty push deliberately contains no message, title or verification code.
-	// The authenticated inbox remains the authoritative source of message data.
+	// A legacy or privacy-mode subscription receives only a generic notification.
+	var payload []byte
+	if preview && public != "" && auth != "" {
+		payload, err = encryptPWAPush(public, auth, pwaNotificationPayload(message))
+		if err != nil {
+			return true, "failed"
+		}
+	}
 	claims, _ := json.Marshal(map[string]any{"aud": u.Scheme + "://" + u.Host, "exp": time.Now().Add(time.Hour).Unix()})
 	enc := base64.RawURLEncoding
 	jwt := enc.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`)) + "." + enc.EncodeToString(claims)
@@ -139,11 +186,15 @@ func (h *PWAHandler) notify(identity, device string) (bool, string) {
 	jwt += "." + enc.EncodeToString(b)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, nil)
+	req, err := http.NewRequestWithContext(ctx, "POST", endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return true, "failed"
 	}
 	req.Header.Set("Authorization", "vapid t="+jwt+", k="+h.publicKey())
+	if len(payload) > 0 {
+		req.Header.Set("Content-Encoding", "aes128gcm")
+		req.Header.Set("Content-Type", "application/octet-stream")
+	}
 	req.Header.Set("TTL", "3600")
 	req.Header.Set("Urgency", "normal")
 	if !h.allowed(s) {

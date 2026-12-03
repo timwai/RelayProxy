@@ -52,11 +52,14 @@ func TestListenerAliasesCannotSaveConflictingTCPPorts(t *testing.T) {
 		}
 	}
 	cfg := &AgentConfigFile{}
-	cfg.Proxy.SOCKS5.Enabled, cfg.Proxy.HTTP.Enabled = BoolPtr(true), BoolPtr(true)
 	cfg.Proxy.SOCKS5.Listen, cfg.Proxy.HTTP.Listen = "0.0.0.0", "127.0.0.1"
 	cfg.Proxy.SOCKS5.Port, cfg.Proxy.HTTP.Port = 1080, 1080
+	if err := NormalizeAgentConfig(cfg); err != nil {
+		t.Fatalf("disabled local listeners should not conflict by default: %v", err)
+	}
+	cfg.Proxy.SOCKS5.Enabled, cfg.Proxy.HTTP.Enabled = BoolPtr(true), BoolPtr(true)
 	if err := NormalizeAgentConfig(cfg); err == nil {
-		t.Fatal("conflicting local proxy sockets accepted")
+		t.Fatal("conflicting enabled local proxy sockets accepted")
 	}
 	cfg.Proxy.HTTP.Enabled = BoolPtr(false)
 	if err := NormalizeAgentConfig(cfg); err != nil {

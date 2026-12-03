@@ -122,6 +122,36 @@ func TestApplyAgentDefaultsPreservesExplicitRoutingMode(t *testing.T) {
 	}
 }
 
+func TestLocalProxyListenersDefaultOffAndExplicitOptInPersists(t *testing.T) {
+	cfg := &AgentConfigFile{}
+	if err := NormalizeAgentConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Proxy.SOCKS5.Enabled == nil || *cfg.Proxy.SOCKS5.Enabled {
+		t.Fatalf("SOCKS5 default = %v, want disabled", cfg.Proxy.SOCKS5.Enabled)
+	}
+	if cfg.Proxy.HTTP.Enabled == nil || *cfg.Proxy.HTTP.Enabled {
+		t.Fatalf("HTTP default = %v, want disabled", cfg.Proxy.HTTP.Enabled)
+	}
+
+	cfg.Proxy.SOCKS5.Enabled = BoolPtr(true)
+	cfg.Proxy.HTTP.Enabled = BoolPtr(true)
+	path := filepath.Join(t.TempDir(), "agent.yaml")
+	if err := SaveAgentConfig(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := LoadAgentConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Proxy.SOCKS5.Enabled == nil || !*reloaded.Proxy.SOCKS5.Enabled {
+		t.Fatalf("explicit SOCKS5 enable was not persisted: %v", reloaded.Proxy.SOCKS5.Enabled)
+	}
+	if reloaded.Proxy.HTTP.Enabled == nil || !*reloaded.Proxy.HTTP.Enabled {
+		t.Fatalf("explicit HTTP enable was not persisted: %v", reloaded.Proxy.HTTP.Enabled)
+	}
+}
+
 func TestIdentityIDRequiresGeneratedLetterDigitFormat(t *testing.T) {
 	if !validIdentityID("a1b2c3d4e5f6g7h8") {
 		t.Fatal("valid generated identity id was rejected")
@@ -141,14 +171,21 @@ func TestNormalizedDefaultsAreConcreteAndNeverPersistAsNull(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, value := range map[string]*bool{
-		"server TLS": agent.Server.TLSEnabled, "SOCKS5": agent.Proxy.SOCKS5.Enabled,
-		"HTTP": agent.Proxy.HTTP.Enabled, "RDP": agent.RDP.Enabled,
+		"server TLS": agent.Server.TLSEnabled, "RDP": agent.RDP.Enabled,
 		"P2P": agent.P2P.Enabled, "P2P fallback": agent.P2P.Fallback,
 		"exit": agent.Exit.Enabled, "GUI": agent.GUI.Enabled,
 		"minimize to tray": agent.GUI.MinimizeToTray, "web": agent.Web.Enabled,
 	} {
 		if value == nil || !*value {
 			t.Errorf("%s default = %v, want concrete true", name, value)
+		}
+	}
+	for name, value := range map[string]*bool{
+		"SOCKS5": agent.Proxy.SOCKS5.Enabled,
+		"HTTP":   agent.Proxy.HTTP.Enabled,
+	} {
+		if value == nil || *value {
+			t.Errorf("%s default = %v, want concrete false", name, value)
 		}
 	}
 	if agent.Exit.Access.Domains == nil || agent.Exit.Access.CIDRs == nil {

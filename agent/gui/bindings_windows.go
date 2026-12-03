@@ -366,12 +366,12 @@ func (s *WailsService) GetConfig() (string, error) {
 				"upnpAllowed": state.Runtime.P2P.UPnPAllowed != nil && *state.Runtime.P2P.UPnPAllowed,
 			},
 			"socks5": proxyLeg{
-				Enabled: state.Runtime.Proxy.SOCKS5.Enabled == nil || *state.Runtime.Proxy.SOCKS5.Enabled,
+				Enabled: state.Runtime.Proxy.SOCKS5.Enabled != nil && *state.Runtime.Proxy.SOCKS5.Enabled,
 				Listen:  state.Runtime.Proxy.SOCKS5.Listen,
 				Port:    state.Runtime.Proxy.SOCKS5.Port,
 			},
 			"http": proxyLeg{
-				Enabled: state.Runtime.Proxy.HTTP.Enabled == nil || *state.Runtime.Proxy.HTTP.Enabled,
+				Enabled: state.Runtime.Proxy.HTTP.Enabled != nil && *state.Runtime.Proxy.HTTP.Enabled,
 				Listen:  state.Runtime.Proxy.HTTP.Listen,
 				Port:    state.Runtime.Proxy.HTTP.Port,
 			},
@@ -380,12 +380,12 @@ func (s *WailsService) GetConfig() (string, error) {
 		Routing: routingConfigView(cfg.Routing),
 	}
 	payload.SOCKS5 = proxyLeg{
-		Enabled: cfg.Proxy.SOCKS5.Enabled == nil || *cfg.Proxy.SOCKS5.Enabled,
+		Enabled: cfg.Proxy.SOCKS5.Enabled != nil && *cfg.Proxy.SOCKS5.Enabled,
 		Listen:  cfg.Proxy.SOCKS5.Listen,
 		Port:    cfg.Proxy.SOCKS5.Port,
 	}
 	payload.HTTP = proxyLeg{
-		Enabled: cfg.Proxy.HTTP.Enabled == nil || *cfg.Proxy.HTTP.Enabled,
+		Enabled: cfg.Proxy.HTTP.Enabled != nil && *cfg.Proxy.HTTP.Enabled,
 		Listen:  cfg.Proxy.HTTP.Listen,
 		Port:    cfg.Proxy.HTTP.Port,
 	}

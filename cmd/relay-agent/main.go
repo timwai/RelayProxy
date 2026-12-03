@@ -77,8 +77,8 @@ func main() {
 	configDir := flag.String("config-dir", "", "Directory containing relay-agent.yaml (cannot be combined with --config)")
 	serverFlag := flag.String("server", "", "Override server address")
 	exitFlag := flag.String("exit", "", "Default exit node ID (omit to auto-select when exactly one exit is online)")
-	socksFlag := flag.String("socks5", "", "Override SOCKS5 listen address")
-	httpFlag := flag.String("http", "", "Override HTTP proxy listen address")
+	socksFlag := flag.String("socks5", "", "Enable SOCKS5 and override its listen address")
+	httpFlag := flag.String("http", "", "Enable HTTP proxy and override its listen address")
 	insecureFlag := flag.Bool("insecure-tls", false, "DEV ONLY: skip Relay Server certificate verification")
 	flag.BoolVar(insecureFlag, "insecure", false, "Deprecated alias for --insecure-tls (DEV ONLY)")
 
@@ -308,11 +308,13 @@ func main() {
 	socksListen := net.JoinHostPort(cfgFile.Proxy.SOCKS5.Listen, strconv.Itoa(cfgFile.Proxy.SOCKS5.Port))
 	if *socksFlag != "" {
 		socksListen = *socksFlag
+		cfgFile.Proxy.SOCKS5.Enabled = config.BoolPtr(true)
 	}
 
 	httpListen := net.JoinHostPort(cfgFile.Proxy.HTTP.Listen, strconv.Itoa(cfgFile.Proxy.HTTP.Port))
 	if *httpFlag != "" {
 		httpListen = *httpFlag
+		cfgFile.Proxy.HTTP.Enabled = config.BoolPtr(true)
 	}
 
 	agentCfg := app.AgentConfig{
@@ -423,7 +425,14 @@ func main() {
 		}
 	}
 
-	log.Printf("[Agent] Running with automatic server approval. SOCKS5: %s, HTTP: %s", socksListen, httpListen)
+	socksLog, httpLog := "disabled", "disabled"
+	if cfgFile.Proxy.SOCKS5.Enabled != nil && *cfgFile.Proxy.SOCKS5.Enabled {
+		socksLog = socksListen
+	}
+	if cfgFile.Proxy.HTTP.Enabled != nil && *cfgFile.Proxy.HTTP.Enabled {
+		httpLog = httpListen
+	}
+	log.Printf("[Agent] Running with automatic server approval. SOCKS5: %s, HTTP: %s", socksLog, httpLog)
 
 	// Initialize UIBridge (the only surface the desktop UI talks to)
 	uiBridge := bridge.NewUIBridge(agent, *configPath)

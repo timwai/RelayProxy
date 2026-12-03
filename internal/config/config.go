@@ -165,12 +165,12 @@ type AgentConfigFile struct {
 		IdleTimeoutSec    int    `yaml:"idle_timeout_sec"`
 		UDPIdleTimeoutSec int    `yaml:"udp_idle_timeout_sec"`
 		SOCKS5            struct {
-			Enabled *bool  `yaml:"enabled"`
+			Enabled *bool  `yaml:"enabled"` // Default: false; local listener is opt-in
 			Listen  string `yaml:"listen"`
 			Port    int    `yaml:"port"`
 		} `yaml:"socks5"`
 		HTTP struct {
-			Enabled *bool  `yaml:"enabled"`
+			Enabled *bool  `yaml:"enabled"` // Default: false; local listener is opt-in
 			Listen  string `yaml:"listen"`
 			Port    int    `yaml:"port"`
 		} `yaml:"http"`
@@ -585,6 +585,15 @@ func applyAgentDefaults(cfg *AgentConfigFile) {
 	if cfg.Web.Port == 0 {
 		cfg.Web.Port = 9090
 	}
+	// Local HTTP/SOCKS5 listeners are opt-in. Avoid binding conventional
+	// ports on first launch, where another application may already own them.
+	if cfg.Proxy.SOCKS5.Enabled == nil {
+		cfg.Proxy.SOCKS5.Enabled = BoolPtr(false)
+	}
+	if cfg.Proxy.HTTP.Enabled == nil {
+		cfg.Proxy.HTTP.Enabled = BoolPtr(false)
+	}
+
 	// Materialize every effective boolean default. Keeping these fields nil made
 	// the runtime behave as enabled while a later full save serialized them as
 	// YAML null, leaving the generated configuration ambiguous to operators and
@@ -595,8 +604,6 @@ func applyAgentDefaults(cfg *AgentConfigFile) {
 		&cfg.SystemProxy.HTTP,
 		&cfg.SystemProxy.SOCKS5,
 		&cfg.SystemProxy.ProxyIPLiterals,
-		&cfg.Proxy.SOCKS5.Enabled,
-		&cfg.Proxy.HTTP.Enabled,
 		&cfg.RDP.Enabled,
 		&cfg.P2P.Enabled,
 		&cfg.P2P.Fallback,

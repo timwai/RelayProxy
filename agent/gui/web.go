@@ -582,8 +582,8 @@ func webConfigJSON(b *bridge.UIBridge) string {
 		ConfigPath: b.ConfigPath(), ServerAddress: cfg.Server.Address, QUICPort: cfg.Server.QUICPort,
 		TCPPort: cfg.Server.TCPPort, TLSEnabled: cfg.IsServerTLSEnabled(),
 		DeviceName: cfg.Device.Name, IdentityID: cfg.Device.IdentityID, Transport: cfg.Transport.Mode,
-		SOCKS5:        proxyLeg{cfg.Proxy.SOCKS5.Enabled == nil || *cfg.Proxy.SOCKS5.Enabled, cfg.Proxy.SOCKS5.Listen, cfg.Proxy.SOCKS5.Port},
-		HTTP:          proxyLeg{cfg.Proxy.HTTP.Enabled == nil || *cfg.Proxy.HTTP.Enabled, cfg.Proxy.HTTP.Listen, cfg.Proxy.HTTP.Port},
+		SOCKS5:        proxyLeg{cfg.Proxy.SOCKS5.Enabled != nil && *cfg.Proxy.SOCKS5.Enabled, cfg.Proxy.SOCKS5.Listen, cfg.Proxy.SOCKS5.Port},
+		HTTP:          proxyLeg{cfg.Proxy.HTTP.Enabled != nil && *cfg.Proxy.HTTP.Enabled, cfg.Proxy.HTTP.Listen, cfg.Proxy.HTTP.Port},
 		DefaultExitID: cfg.Proxy.DefaultExitID, CustomExits: nonNilSlice(cfg.Proxy.CustomExits), UpstreamExitID: cfg.Exit.UpstreamExitID, ExitEnabled: cfg.Exit.Enabled == nil || *cfg.Exit.Enabled,
 		AllowInternet: cfg.Exit.AllowInternet, AllowPrivate: cfg.Exit.AllowPrivateNetwork, AllowLoopback: cfg.Exit.AllowLoopback,
 		AccessMode: cfg.Exit.Access.Mode, AccessDomains: cfg.Exit.Access.Domains, AccessCIDRs: cfg.Exit.Access.CIDRs,
@@ -624,8 +624,8 @@ func webConfigJSON(b *bridge.UIBridge) string {
 				"fallback":    state.Runtime.P2P.Fallback == nil || *state.Runtime.P2P.Fallback,
 				"upnpAllowed": state.Runtime.P2P.UPnPAllowed != nil && *state.Runtime.P2P.UPnPAllowed,
 			},
-			"socks5": proxyLeg{state.Runtime.Proxy.SOCKS5.Enabled == nil || *state.Runtime.Proxy.SOCKS5.Enabled, state.Runtime.Proxy.SOCKS5.Listen, state.Runtime.Proxy.SOCKS5.Port},
-			"http":   proxyLeg{state.Runtime.Proxy.HTTP.Enabled == nil || *state.Runtime.Proxy.HTTP.Enabled, state.Runtime.Proxy.HTTP.Listen, state.Runtime.Proxy.HTTP.Port}},
+			"socks5": proxyLeg{state.Runtime.Proxy.SOCKS5.Enabled != nil && *state.Runtime.Proxy.SOCKS5.Enabled, state.Runtime.Proxy.SOCKS5.Listen, state.Runtime.Proxy.SOCKS5.Port},
+			"http":   proxyLeg{state.Runtime.Proxy.HTTP.Enabled != nil && *state.Runtime.Proxy.HTTP.Enabled, state.Runtime.Proxy.HTTP.Listen, state.Runtime.Proxy.HTTP.Port}},
 	}
 	// Explicit tags are supplied by this map because the compact anonymous
 	// structure above keeps the field assembly readable.

@@ -32,8 +32,8 @@ function fixture(options = {}) {
   let cfg = {
     revision: 'revision-1', serverAddress: 'relay.example.test', configPath: 'agent.yaml',
     quicPort: 443, tcpPort: 443, transport: 'auto', tlsEnabled: true,
-    socks5: { listen: '127.0.0.1', port: 1080, enabled: true },
-    http: { listen: '127.0.0.1', port: 8080, enabled: true },
+    socks5: { listen: '127.0.0.1', port: 1080, enabled: false },
+    http: { listen: '127.0.0.1', port: 8080, enabled: false },
     routing: { mode: 'direct', default_action: 'REJECT', rules: [{ name: 'existing', enabled: true, processes:['browser.exe'], targets:['example.test','192.0.2.0/24'], ports:['443'], protocols:['tcp','udp'], action: 'PROXY', datagram_required: true }] },
     networkMode: '', networkCapabilities: { unavailable_reason: 'interceptor unavailable', hostnames: false },
     network: { mode: '', exclude_processes: ['trusted.exe'] },

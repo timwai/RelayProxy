@@ -49,7 +49,7 @@ function initialPage() {
 
 const EMPTY={
  revision:'',serverAddress:'',quicPort:35820,tcpPort:35821,tlsEnabled:true,insecureTls:false,allowPlainTcp:false,allowInsecureTls:false,e2eeMode:'opportunistic',deviceName:'',identityId:'',transport:'auto',
- socks5:{enabled:true,listen:'127.0.0.1',port:1080},http:{enabled:true,listen:'127.0.0.1',port:8080},defaultExitId:'',customExits:[],upstreamExitId:'',
+ socks5:{enabled:false,listen:'127.0.0.1',port:1080},http:{enabled:false,listen:'127.0.0.1',port:8080},defaultExitId:'',customExits:[],upstreamExitId:'',
  exitEnabled:true,browserNetworkShare:false,allowInternet:true,allowPrivateNetwork:false,allowLoopback:false,accessMode:'',accessDomains:[],accessCidrs:[],
  exitUpstream:{mode:'',address:'',username:'',password:''},
  rdp:{enabled:true,address:'127.0.0.1:3389'},

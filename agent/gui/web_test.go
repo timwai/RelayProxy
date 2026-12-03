@@ -375,6 +375,15 @@ func TestWebConfigMutationAndQuit(t *testing.T) {
 	if err := json.Unmarshal(configResponse.Body.Bytes(), &state); err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range []string{"socks5", "http"} {
+		leg, ok := state[name].(map[string]any)
+		if !ok {
+			t.Fatalf("%s config is missing: %#v", name, state[name])
+		}
+		if enabled, ok := leg["enabled"].(bool); !ok || enabled {
+			t.Fatalf("%s listener default = %#v, want false", name, leg["enabled"])
+		}
+	}
 	revision, _ := state["revision"].(string)
 	payload := `{"revision":"` + revision + `","proxy":{"defaultExitId":"exit-web"}}`
 	request := httptest.NewRequest(http.MethodPut, "http://127.0.0.1/api/config", strings.NewReader(payload))

@@ -23,6 +23,15 @@ transport:
 # 两种代理各自的连接上限；SOCKS5 UDP association 计入 SOCKS5 上限。
 # 多标签浏览器可按设备资源提高到 1024。修改后重启 Agent 生效。
 proxy:
+  # 本机监听默认关闭；需要时在客户端「接入」页面显式开启，避免首次启动占用常用端口。
+  socks5:
+    enabled: false
+    listen: 127.0.0.1
+    port: 1080
+  http:
+    enabled: false
+    listen: 127.0.0.1
+    port: 8080
   # e2ee_mode: required       # off | opportunistic (default) | required
   # required: 仅远程设备 Exit 的 Relay TCP/可靠 UDP，禁止无加密回退；不支持 Server 出口/直连专用模式
   max_connections: 256

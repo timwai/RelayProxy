@@ -147,9 +147,9 @@ type AgentConfig struct {
 	BrutalUploadBPS         uint64
 	BrutalDownloadBPS       uint64
 	DisableLossCompensation bool
-	SOCKS5Enabled           *bool
+	SOCKS5Enabled           *bool  // Default: false; local listener is opt-in
 	SOCKS5Listen            string // "127.0.0.1:1080"
-	HTTPEnabled             *bool
+	HTTPEnabled             *bool  // Default: false; local listener is opt-in
 	HTTPListen              string // "127.0.0.1:8080"
 	ProxyMaxConnections     int
 	ProxyIdleTimeout        time.Duration
@@ -191,17 +191,11 @@ type AgentConfig struct {
 }
 
 func (c AgentConfig) IsSOCKS5Enabled() bool {
-	if c.SOCKS5Enabled != nil {
-		return *c.SOCKS5Enabled
-	}
-	return true
+	return c.SOCKS5Enabled != nil && *c.SOCKS5Enabled
 }
 
 func (c AgentConfig) IsHTTPEnabled() bool {
-	if c.HTTPEnabled != nil {
-		return *c.HTTPEnabled
-	}
-	return true
+	return c.HTTPEnabled != nil && *c.HTTPEnabled
 }
 
 func (c AgentConfig) IsExitEnabled() bool {

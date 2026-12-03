@@ -460,6 +460,7 @@ func TestExitUpstreamDefaultsAndValidation(t *testing.T) {
 	}
 
 	selfLoop := *cfg
+	selfLoop.Proxy.SOCKS5.Enabled = BoolPtr(true)
 	selfLoop.Exit.Upstream.Mode = "socks5"
 	selfLoop.Exit.Upstream.Address = "127.0.0.1:1080"
 	if err := NormalizeAgentConfig(&selfLoop); err == nil {

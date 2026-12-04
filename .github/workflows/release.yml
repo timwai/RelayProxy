@@ -179,11 +179,20 @@ jobs:
             fi
           done
 
-          test -s SHA256SUMS.txt
+          # Publish a checksum manifest for the downloadable archives only.
+          # The local build script also hashes unpacked binaries, which are not
+          # uploaded as standalone Release assets.
+          shopt -s nullglob
+          archives=(RelayProxy-*.tar.gz RelayProxy-*.zip)
+          if (( ${#archives[@]} == 0 )); then
+            echo "::error::No release archives were produced"
+            exit 1
+          fi
+          sha256sum "${archives[@]}" > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
 
-          for file in RelayProxy-*.tar.gz RelayProxy-*.zip; do
-            grep -Fq "  ./$file" SHA256SUMS.txt || {
+          for file in "${archives[@]}"; do
+            grep -Fq "  $file" SHA256SUMS.txt || {
               echo "::error::No SHA256 entry for $file"
               exit 1
             }

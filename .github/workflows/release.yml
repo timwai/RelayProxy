@@ -1,0 +1,241 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/build.sh"
+      - "scripts/gen-brand.sh"
+      - "scripts/fetch-windivert.go"
+      - "cmd/**"
+      - "agent/**"
+      - "server/**"
+      - "internal/**"
+      - "third_party/**"
+      - "macos/**"
+      - "assets/**"
+      - "configs/**"
+      - "go.mod"
+      - "go.sum"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp into a build-only run (without the leading v)"
+        required: false
+        default: "0.0.0-dev"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relayproxy-release-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and package all platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes zip
+
+      - name: Resolve and validate version
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ ! "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Release tags must use SemVer, for example v1.2.3 or v1.2.3-rc.1"
+              exit 1
+            fi
+            version="${REF_NAME#v}"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            version="0.0.0-pr.${GITHUB_SHA:0:7}"
+          else
+            version="$INPUT_VERSION"
+          fi
+
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version must be SemVer without a leading v, for example 1.2.3 or 1.2.3-rc.1"
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building RelayProxy $version"
+
+      - name: Check Go formatting
+        shell: bash
+        run: |
+          files="$(git ls-files '*.go')"
+          bad="$(gofmt -l $files)"
+          if [[ -n "$bad" ]]; then
+            gofmt -d $bad
+            exit 1
+          fi
+
+      - name: Reject upstream quic-go imports
+        run: |
+          if grep -R --line-number --include='*.go' 'github.com/quic-go/quic-go' .; then
+            echo "Use github.com/apernet/quic-go globally."
+            exit 1
+          fi
+
+      - name: Check Go modules
+        run: go mod tidy -diff
+
+      - name: Cross-compile Windows RDP hosts UAC helper
+        run: |
+          GOOS=windows GOARCH=amd64 go build ./agent/rdp/hostalias
+          GOOS=windows GOARCH=arm64 go build ./agent/rdp/hostalias
+
+      - name: Test patched yamux
+        working-directory: third_party/yamux
+        run: |
+          go test ./... -count=1 -timeout=4m
+          go test -race -short ./... -count=1 -timeout=4m
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test all Go packages
+        run: go test ./... -count=1
+
+      - name: Race-test core data path
+        run: |
+          go test -race ./internal/tunnel ./internal/p2p/resume ./internal/p2p/punch ./agent/client ./agent/direct ./agent/exit ./agent/rdp ./agent/rdp/p2p ./server/direct ./server/session ./server/gateway -count=1
+
+      - name: Race-test Browser Sync authorization and WSS
+        run: go test -race ./server/browser_sync ./server/api -count=1
+
+      - name: Repeat Browser Sync concurrency quota checks
+        run: go test -race ./server/browser_sync -run '^TestBrowserSyncConcurrent' -count=5 -timeout=4m
+
+      - name: Benchmark smoke
+        run: |
+          go test ./internal/tunnel ./internal/protocol ./internal/traffic ./internal/acl ./server/gateway ./server/repository ./server/direct ./agent/exit ./agent/client ./agent/direct ./agent/rdp/p2p \
+            -run=NoUnitTestsInBenchmarkSmoke \
+            -bench=Benchmark \
+            -benchmem \
+            -benchtime=100ms \
+            -count=1
+
+      - name: Build release packages
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: bash scripts/build.sh
+
+      - name: Verify release archives and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+
+          expected=(
+            RelayProxy-linux-amd64.tar.gz
+            RelayProxy-linux-arm64.tar.gz
+            RelayProxy-darwin-amd64.tar.gz
+            RelayProxy-darwin-arm64.tar.gz
+            RelayProxy-windows-amd64.tar.gz
+            RelayProxy-windows-arm64.tar.gz
+            RelayProxy-windows-amd64.zip
+            RelayProxy-windows-arm64.zip
+            RelayProxy-agent-windows-amd64.zip
+          )
+          for file in "${expected[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error::Missing release asset: $file"
+              exit 1
+            fi
+          done
+
+          # Publish a checksum manifest for the downloadable archives only.
+          # The local build script also hashes unpacked binaries, which are not
+          # uploaded as standalone Release assets.
+          shopt -s nullglob
+          archives=(RelayProxy-*.tar.gz RelayProxy-*.zip)
+          if (( ${#archives[@]} == 0 )); then
+            echo "::error::No release archives were produced"
+            exit 1
+          fi
+          sha256sum "${archives[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+
+          for file in "${archives[@]}"; do
+            grep -Fq "  $file" SHA256SUMS.txt || {
+              echo "::error::No SHA256 entry for $file"
+              exit 1
+            }
+          done
+
+          ./linux-amd64/relay-agent --version
+
+      - name: Upload build artifacts for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: RelayProxy-${{ steps.meta.outputs.version }}-${{ github.run_attempt }}
+          path: |
+            dist/RelayProxy-*.tar.gz
+            dist/RelayProxy-*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: RelayProxy-${{ needs.build.outputs.version }}-${{ github.run_attempt }}
+          path: dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: RelayProxy ${{ github.ref_name }}
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: false
+          fail_on_unmatched_files: true
+          files: |
+            dist/RelayProxy-*.tar.gz
+            dist/RelayProxy-*.zip
+            dist/SHA256SUMS.txt

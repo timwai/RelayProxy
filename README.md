@@ -217,7 +217,7 @@ flowchart LR
 - Server：一台有公网 IP 或域名的机器；本机/内网测试也可以。
 - 端口：示例使用 `20000/TCP`（隧道）和 `20001/TCP`（Admin）。
 - 客户端：Windows / macOS / Linux 均可。
-- 二进制：从 Release 下载，或本地构建：
+- 二进制：从 [GitHub Releases](https://github.com/timwai/RelayProxy/releases) 下载，或本地构建；维护者发布流程见 [docs/releasing.md](docs/releasing.md)：
 
 ```bash
 # Linux / macOS

@@ -52,40 +52,41 @@ Windows 同时提供 `tar.gz` 归档，方便自动化部署；普通 Windows �
 
 ## 校验下载文件
 
-先下载对应平台的压缩包和 `SHA256SUMS.txt`，在同一目录运行：
+Release 的 `SHA256SUMS.txt` 包含所有可下载压缩包的校验值。通常只下载了一个平台包，因此校验时应筛选出对应文件名的那一行。
 
-Linux：
+Linux（将文件名替换为实际下载的包）：
 
 ```bash
-sha256sum -c SHA256SUMS.txt
+archive=RelayProxy-linux-amd64.tar.gz
+grep -F "  $archive" SHA256SUMS.txt | sha256sum --check -
 ```
 
 macOS：
 
 ```bash
-shasum -a 256 -c SHA256SUMS.txt
+archive=RelayProxy-darwin-arm64.tar.gz
+grep -F "  $archive" SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
 Windows PowerShell：
 
 ```powershell
-$failed = $false
-Get-Content .\SHA256SUMS.txt | ForEach-Object {
-    $parts = $_ -split '\s+', 2
-    $expected = $parts[0].ToLowerInvariant()
-    $file = $parts[1]
-    $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actual -ne $expected) {
-        Write-Error "SHA256 mismatch: $file"
-        $failed = $true
-    } else {
-        Write-Host "OK $file"
-    }
+$archive = "RelayProxy-windows-amd64.zip" # 替换为实际下载的文件名
+$line = Get-Content .\SHA256SUMS.txt |
+    Where-Object { $_.EndsWith("  " + $archive) } |
+    Select-Object -First 1
+if (-not $line) { throw "SHA256 entry not found: $archive" }
+
+$parts = $line -split '\s+', 2
+$expected = $parts[0].ToLowerInvariant()
+$actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) {
+    throw "SHA256 mismatch: $archive"
 }
-if ($failed) { exit 1 }
+Write-Host "OK $archive"
 ```
 
-校验清单只包含 Release 中实际上传的压缩包，因此用户下载附件后可以直接执行校验命令。
+如果下载了 Release 中的全部压缩包，也可以在同一目录直接运行 `sha256sum -c SHA256SUMS.txt`（macOS 使用 `shasum -a 256 -c SHA256SUMS.txt`）。
 
 ## 权限与签名
 

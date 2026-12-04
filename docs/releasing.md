@@ -57,15 +57,19 @@ Release 的 `SHA256SUMS.txt` 包含所有可下载压缩包的校验值。通常
 Linux（将文件名替换为实际下载的包）：
 
 ```bash
+set -euo pipefail
 archive=RelayProxy-linux-amd64.tar.gz
-grep -F "  $archive" SHA256SUMS.txt | sha256sum --check -
+line="$(grep -F "  $archive" SHA256SUMS.txt)"
+printf '%s\n' "$line" | sha256sum --check -
 ```
 
 macOS：
 
 ```bash
+set -euo pipefail
 archive=RelayProxy-darwin-arm64.tar.gz
-grep -F "  $archive" SHA256SUMS.txt | shasum -a 256 -c -
+line="$(grep -F "  $archive" SHA256SUMS.txt)"
+printf '%s\n' "$line" | shasum -a 256 -c -
 ```
 
 Windows PowerShell：

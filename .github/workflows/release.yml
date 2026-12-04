@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: relayproxy-release-${{ github.ref }}
+  group: relayproxy-release-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

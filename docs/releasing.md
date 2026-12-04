@@ -48,7 +48,7 @@ Windows 同时提供 `tar.gz` 归档，方便自动化部署；普通 Windows �
 - Windows ARM64 包不包含 WinDivert；Windows 系统透明代理仍以 x64 为支持目标。
 - macOS 包尚未进行 Developer ID 签名和 Apple 公证。自动 Linux 构建不包含需要 Apple Team / 签名配置的 Network Extension Host；macOS Server 仍属于实验产物。
 - Android 暂不加入正式 Release：当前 Android CI 产物是 Debug APK，项目的 APK 脚本在未配置生产签名时也可能回退到本地 Debug Keystore。配置正式 Android 发布签名和版本策略后再单独加入，避免发布无法平滑升级的 APK。
-- Chrome 扩展当前仍标记为 Development Preview，不作为稳定版二进制附件发布。
+- Chrome 扩展当前仍标记为 Development Preview；不参与 Release 构建、打包或发布。Browser Sync 服务端 Go 测试仍保留在常规 CI 中。
 
 ## 校验下载文件
 
